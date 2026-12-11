@@ -3,7 +3,8 @@ name: Crimson Eye APK Build
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
@@ -22,29 +23,65 @@ jobs:
       - name: Extract Android project ZIP
         run: |
           mkdir -p extracted
+
           unzip -q CrimsonEyeLiveWallpaper-AndroidStudio.zip -d extracted
 
           ROOT="$(find extracted -name settings.gradle.kts -printf '%h\n' | head -n 1)"
 
           if [ -z "$ROOT" ]; then
-            echo "Android project not found in ZIP"
+            echo "ERROR: Android project not found in ZIP"
             exit 1
           fi
 
           cp -a "$ROOT"/. .
 
-      # 3. Install Java 17
-      - name: Set up Java
+          echo "Android project extracted successfully."
+
+      # 3. Automatically fix Wallpaper Engine constructor
+      - name: Fix Wallpaper Engine constructor
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          file = Path(
+              "app/src/main/java/com/crimsoneye/wallpaper/service/CrimsonEyeWallpaperEngine.kt"
+          )
+
+          if not file.exists():
+              raise SystemExit("ERROR: Wallpaper Engine Kotlin file not found.")
+
+          source = file.read_text()
+
+          old = ") : WallpaperService.Engine() {"
+          new = ") : service.Engine() {"
+
+          if old in source:
+              source = source.replace(old, new, 1)
+              file.write_text(source)
+              print("SUCCESS: Wallpaper Engine constructor fixed.")
+
+          elif new in source:
+              print("Constructor fix already applied.")
+
+          else:
+              raise SystemExit(
+                  "ERROR: Expected constructor declaration was not found. "
+                  "Check the Kotlin source file."
+              )
+          PY
+
+      # 4. Install Java 17
+      - name: Set up Java 17
         uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
 
-      # 4. Set up Android SDK
+      # 5. Set up Android SDK
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
 
-      # 5. Install required Android packages
+      # 6. Install Android SDK packages
       - name: Install Android SDK packages
         run: |
           sdkmanager --install \
@@ -52,17 +89,18 @@ jobs:
             "platforms;android-34" \
             "build-tools;34.0.0"
 
-      # 6. Install Gradle 8.7
+      # 7. Install Gradle 8.7
       - name: Set up Gradle 8.7
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
 
-      # 7. Build APK
+      # 8. Build Android APK
       - name: Build APK
-        run: gradle assembleDebug --no-daemon --stacktrace
+        run: |
+          gradle assembleDebug --no-daemon --stacktrace
 
-      # 8. Upload APK
+      # 9. Upload APK
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
