@@ -14,9 +14,11 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+      # 1. Download repository files
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      # 2. Extract Android project ZIP
       - name: Extract Android project ZIP
         run: |
           mkdir -p extracted
@@ -25,21 +27,24 @@ jobs:
           ROOT="$(find extracted -name settings.gradle.kts -printf '%h\n' | head -n 1)"
 
           if [ -z "$ROOT" ]; then
-            echo "Android project not found"
+            echo "Android project not found in ZIP"
             exit 1
           fi
 
           cp -a "$ROOT"/. .
 
+      # 3. Install Java 17
       - name: Set up Java
         uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
 
+      # 4. Set up Android SDK
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
 
+      # 5. Install required Android packages
       - name: Install Android SDK packages
         run: |
           sdkmanager --install \
@@ -47,11 +52,17 @@ jobs:
             "platforms;android-34" \
             "build-tools;34.0.0"
 
-      - name: Build APK
-        run: |
-          chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon --stacktrace
+      # 6. Install Gradle 8.7
+      - name: Set up Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
 
+      # 7. Build APK
+      - name: Build APK
+        run: gradle assembleDebug --no-daemon --stacktrace
+
+      # 8. Upload APK
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
